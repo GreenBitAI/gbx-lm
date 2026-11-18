@@ -107,6 +107,22 @@ machine, add `--host 127.0.0.1`.
 | `--prefill_step_size` | tokens per prefill step; lower uses less memory; sized from RAM if not given |
 | `--log-level` | `TRACE` to `CRITICAL` (default `INFO`) |
 
+### Large models on a Mac
+
+A model of a few hundred GB, such as DeepSeek-V4.1 on a 512 GB Mac, needs macOS
+to keep its memory wired, or decode can drop below 1 tok/s with the GPU idle.
+Up to v0.8.6 the server does not ask for this; raise the system's limits before
+starting it (values for 512 GB; they last until a reboot):
+
+```bash
+sudo sysctl iogpu.wired_limit_mb=499712 iogpu.wired_lwm_mb=393216 iogpu.disable_wired_collector=1
+```
+
+From the next release the server sets MLX's wired limit itself, to macOS's
+recommended working set (464 GiB on a 512 GB Mac), and the command above is
+needed only to keep more than that. Our published numbers are measured with
+these settings. Linux (DGX Spark) needs neither.
+
 ## Command line
 
 From `gbx_lm` v0.7.1, the binary also runs a model without a server, as a
