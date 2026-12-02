@@ -17,13 +17,13 @@ behind the APIs that existing tools already speak: OpenAI's Chat Completions
 and Responses, and Anthropic's Messages -- and, from v0.8.5, OpenAI's
 speech route for text to speech.
 
-## What's new in v0.8.6
+## What's new in v0.8.7
 
-- **Faster generation on the DGX Spark**: Qwen3.6-35B-A3B from 64 to 79
-  tokens/s, Qwen3.8-Flash-Next from 19 to 25 tokens/s.
-- **Qwen3.8-Flash-Next 40% faster on a Mac**: 54 to 76 tokens/s on a Mac
-  Studio; DeepSeek-V4.1 from 22.5 to 25.8 tokens/s.
-- **`gbx_lm --version`** prints the version you are running.
+- **Inkling-2-Mini, ahead of omlx on a Mac**: Thinking Machines' new model reads
+  prompts at 1,810 tokens/s and, with its draft head, writes at 110 tokens/s on a
+  Mac Studio (omlx: 1,741 and 85).
+- **Text and images, down to an 8 GB Mac**: Inkling-2-Mini takes images too, and
+  runs on an 8 GB Mac in about 4 GiB.
 
 Earlier versions: see the [releases](https://github.com/GreenBitAI/gbx-lm/releases).
 
@@ -111,17 +111,17 @@ machine, add `--host 127.0.0.1`.
 
 A model of a few hundred GB, such as DeepSeek-V4.1 on a 512 GB Mac, needs macOS
 to keep its memory wired, or decode can drop below 1 tok/s with the GPU idle.
-Up to v0.8.6 the server does not ask for this; raise the system's limits before
-starting it (values for 512 GB; they last until a reboot):
+From v0.8.7 the server sets MLX's wired limit itself, to macOS's recommended
+working set (464 GiB on a 512 GB Mac). To keep more than that -- and on v0.8.6
+and earlier, which do not ask for it -- raise the system's limits before starting
+the server (values for 512 GB; they last until a reboot):
 
 ```bash
 sudo sysctl iogpu.wired_limit_mb=499712 iogpu.wired_lwm_mb=393216 iogpu.disable_wired_collector=1
 ```
 
-From the next release the server sets MLX's wired limit itself, to macOS's
-recommended working set (464 GiB on a 512 GB Mac), and the command above is
-needed only to keep more than that. Our published numbers are measured with
-these settings. Linux (DGX Spark) needs neither.
+Our published numbers are measured with these settings. Linux (DGX Spark) needs
+neither.
 
 ## Command line
 
@@ -145,7 +145,9 @@ server option and stops, so upgrade first.
 ### GreenBitAI builds
 
 Each has a model card with its measurements and the details that are particular
-to it. All seven carry a draft head in `mtp/`; it is off unless its switch is set.
+to it. All eight carry a draft head -- in `mtp/`, or `mtp.safetensors` for
+Inkling-2-Mini. It is off unless its switch is set, except Inkling-2-Mini's,
+which is on by default on an M1-M3 Max or Ultra Mac that holds the model whole.
 
 | model | draft head switch | context |
 | --- | --- | --- |
@@ -156,6 +158,7 @@ to it. All seven carry a draft head in `mtp/`; it is off unless its switch is se
 | [Qwen3.6-35B-A3B-8bit-paged](https://huggingface.co/GreenBitAI/Qwen3.6-35B-A3B-8bit-paged) | `GBX_QWEN35_MTP=on` | 262,144 |
 | [Qwen3.8-27B-4bit](https://huggingface.co/GreenBitAI/Qwen3.8-27B-4bit) | `GBX_QWEN35_MTP=on` | 262,144 |
 | [Ternary-Bonsai-2-27B-gbx](https://huggingface.co/GreenBitAI/Ternary-Bonsai-2-27B-gbx) | `GBX_QWEN35_MTP=on` | 262,144 |
+| [Inkling-2-Mini-paged](https://huggingface.co/GreenBitAI/Inkling-2-Mini-paged) | `GBX_INKLING2_MTP=on` | 1,048,576 |
 
 They are collected at
 [GreenBitAI for Apple Silicon and DGX Spark](https://huggingface.co/collections/GreenBitAI/greenbitai-for-apple-silicon-and-dgx-spark).
@@ -172,7 +175,18 @@ Where the weights fit in memory they are loaded from it and the model runs at
 full speed; where they do not, experts stream from disk as tokens need them --
 slower, but the model runs. Reading the machine decides that, not a flag;
 `GBX_PAGING=off` holds the experts resident regardless. On a DGX Spark,
-GLM-5.3-Flash and DeepSeek-V4.1-Flash page; the other five run in memory.
+GLM-5.3-Flash and DeepSeek-V4.1-Flash page; the other six run in memory.
+
+**Inkling-2-Mini** is Thinking Machines' looped mixture-of-experts model
+(26.4B parameters, 3.4B active): its experts as published, an 8-bit trunk added
+by GreenBit AI. It reads text and images -- the 0.6 GiB vision tower loads with
+the first image. A Mac of 64 GB or more holds it whole; smaller Macs page its
+experts, down to an 8 GB Mac in about 4 GiB. It thinks on every turn:
+`reasoning_effort` sets how much, not whether.
+
+```bash
+gbx_lm --model GreenBitAI/Inkling-2-Mini-paged
+```
 
 **DFlash 2 for Qwen3.8-27B** (v0.8.3 or later). The 27B repository also carries
 Inco AI's DFlash 2 draft in `dflash/` (1.3 GB, read only when asked for). It
@@ -241,9 +255,9 @@ it and set its depth:
 
 | field | example | notes |
 | --- | --- | --- |
-| `enable_thinking` | `true` / `false` | off when not given; GLM-5.3-Flash thinks either way, and takes only its depth |
+| `enable_thinking` | `true` / `false` | off when not given; GLM-5.3-Flash and Inkling-2-Mini think either way, and take only their depth (`false` is Inkling-2-Mini's lowest, `none`) |
 | `thinking` | `{"type": "enabled"}` | the same switch, spelled as GLM spells it; `enable_thinking` wins if both are given |
-| `reasoning_effort` | `"low"`, `"high"`, ... | a word the model's chat template rejects is refused with a 400 naming the ones it takes; a template with no depth setting ignores the field. DeepSeek-V4.1 also takes an integer from 1 to 100 |
+| `reasoning_effort` | `"low"`, `"high"`, ... | a word the model's chat template rejects is refused with a 400 naming the ones it takes; a template with no depth setting ignores the field. DeepSeek-V4.1 also takes an integer from 1 to 100, Inkling-2-Mini a number from 0 to 0.99 |
 
 The reasoning comes back in `reasoning_content`, apart from the answer.
 
