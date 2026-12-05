@@ -17,13 +17,19 @@ behind the APIs that existing tools already speak: OpenAI's Chat Completions
 and Responses, and Anthropic's Messages -- and, from v0.8.5, OpenAI's
 speech route for text to speech.
 
-## What's new in v0.8.7
+## What's new in v0.8.9
 
-- **Inkling-2-Mini, ahead of omlx on a Mac**: Thinking Machines' new model reads
-  prompts at 1,810 tokens/s and, with its draft head, writes at 110 tokens/s on a
-  Mac Studio (omlx: 1,741 and 85).
-- **Text and images, down to an 8 GB Mac**: Inkling-2-Mini takes images too, and
-  runs on an 8 GB Mac in about 4 GiB.
+- **Qwen4-35B-A3B on a Mac and the DGX Spark**: 172 tokens/s writing code on a
+  Mac Studio (M3 Ultra) with its draft head, which is on by default; 76 on a
+  DGX Spark.
+- **Long conversations stay fast**: 130 tokens/s after 34,000 tokens of context,
+  and a 1M-token conversation fits in about 10 GiB of session cache.
+- **Qwen4-35B-A3B on a 16 GB Mac**: its experts paged from the SSD, about 15
+  tokens/s, 23 with the draft head.
+- **Sampling at full speed**: replies sampled with a model's recommended
+  settings now run as fast as greedy ones.
+- **Video in**: Qwen models that see images now take video too, sent the way
+  vLLM takes it (`video_url`; mp4 needs `ffmpeg` on the machine).
 
 Earlier versions: see the [releases](https://github.com/GreenBitAI/gbx-lm/releases).
 
@@ -78,7 +84,7 @@ directory, and macOS refuses to mix two builds. Run the `rm -rf` line above, the
 ## Run
 
 ```bash
-gbx_lm --model GreenBitAI/Qwen3.8-Flash-Next-4bit-paged
+gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
 ```
 
 That serves the model on port **11688**, the default; `--port` picks another.
@@ -89,7 +95,7 @@ anonymous downloads.
 ```bash
 curl http://127.0.0.1:11688/v1/chat/completions \
   -H 'Content-Type: application/json' \
-  -d '{"model":"GreenBitAI/Qwen3.8-Flash-Next-4bit-paged","messages":[{"role":"user","content":"Hello"}]}'
+  -d '{"model":"GreenBitAI/Qwen4-35B-A3B-4bit-paged","messages":[{"role":"user","content":"Hello"}]}'
 ```
 
 The server listens on every network interface (`0.0.0.0`) unless told
@@ -129,8 +135,8 @@ From `gbx_lm` v0.7.1, the binary also runs a model without a server, as a
 subcommand -- one prompt, or an interactive chat:
 
 ```bash
-GBX_QWEN4_MTP=on gbx_lm generate --model GreenBitAI/Qwen3.8-Flash-Next-4bit-paged --prompt "Hello" --max-tokens 2048
-GBX_QWEN4_MTP=on gbx_lm chat --model GreenBitAI/Qwen3.8-Flash-Next-4bit-paged --max-tokens 2048
+gbx_lm generate --model GreenBitAI/Qwen4-35B-A3B-4bit-paged --prompt "Hello" --max-tokens 2048
+gbx_lm chat --model GreenBitAI/Qwen4-35B-A3B-4bit-paged --max-tokens 2048
 ```
 
 Keep `--max-tokens` generous: the default is 100 for `generate` and 256 for
@@ -145,12 +151,15 @@ server option and stops, so upgrade first.
 ### GreenBitAI builds
 
 Each has a model card with its measurements and the details that are particular
-to it. All eight carry a draft head -- in `mtp/`, or `mtp.safetensors` for
-Inkling-2-Mini. It is off unless its switch is set, except Inkling-2-Mini's,
-which is on by default on an M1-M3 Max or Ultra Mac that holds the model whole.
+to it. All ten carry a draft head -- in `mtp/`, or `mtp.safetensors` for
+Inkling-2-Mini. It is off unless its switch is set, except two: Qwen4-35B-A3B's,
+on by default on a Mac and the DGX Spark (`GBX_QWEN4_MTP=off` turns it off), and
+Inkling-2-Mini's, on by default on an M1-M3 Max or Ultra Mac that holds the model whole.
 
 | model | draft head switch | context |
 | --- | --- | --- |
+| [Qwen4-35B-A3B-4bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-4bit-paged) | on by default | 1,048,576 |
+| [Qwen4-35B-A3B-8bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-8bit-paged) | on by default | 1,048,576 |
 | [DeepSeek-V4.1-Flash-1017-4bit-paged](https://huggingface.co/GreenBitAI/DeepSeek-V4.1-Flash-1017-4bit-paged) | `GBX_DEEPSEEK_MTP=on` | 1,048,576 |
 | [GLM-5.3-Flash-4bit-paged](https://huggingface.co/GreenBitAI/GLM-5.3-Flash-4bit-paged) | `GBX_GLM53_MTP=on` | 1,048,576 |
 | [Qwen3.8-Flash-Next-4bit-paged](https://huggingface.co/GreenBitAI/Qwen3.8-Flash-Next-4bit-paged) | `GBX_QWEN4_MTP=on` | 262,144 |
@@ -168,14 +177,28 @@ GBX_QWEN4_MTP=on gbx_lm --model GreenBitAI/Qwen3.8-Flash-Next-4bit-paged
 ```
 
 Every token the draft head proposes is checked by the model itself, so the reply
-is the model's own either way; the head only saves passes over the weights.
+is the model's own; the head only saves passes over the weights. Qwen4-35B-A3B
+checks several proposed tokens in one pass, which rounds slightly differently
+from checking them one by one, so a long reply can take another word at a near
+tie -- a smaller difference than its 4-bit session cache makes.
 
 **Paging.** The `-paged` builds keep their routed experts in `experts.bin`.
 Where the weights fit in memory they are loaded from it and the model runs at
 full speed; where they do not, experts stream from disk as tokens need them --
 slower, but the model runs. Reading the machine decides that, not a flag;
 `GBX_PAGING=off` holds the experts resident regardless. On a DGX Spark,
-GLM-5.3-Flash and DeepSeek-V4.1-Flash page; the other six run in memory.
+GLM-5.3-Flash and DeepSeek-V4.1-Flash page; the others run in memory.
+
+**Qwen4-35B-A3B** (v0.8.9 or later) is Qwen's mixture-of-experts model (35B
+parameters, 3B active, a 1M-token context): text, images and video, its own
+draft head on by default, thinking off unless a request asks for it
+(`reasoning_effort`: `low`, `high`, `xhigh`). The 4-bit build is 31.5 GiB and keeps
+its trunk at 8 bits; a Mac with 16 GB runs it with its experts paged. Its
+session cache is kept at 4 bits: 1M tokens in about 10 GiB.
+
+```bash
+gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
+```
 
 **Inkling-2-Mini** is Thinking Machines' looped mixture-of-experts model
 (26.4B parameters, 3.4B active): its experts as published, an 8-bit trunk added
