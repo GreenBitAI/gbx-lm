@@ -17,19 +17,17 @@ behind the APIs that existing tools already speak: OpenAI's Chat Completions
 and Responses, and Anthropic's Messages -- and, from v0.8.5, OpenAI's
 speech route for text to speech.
 
-## What's new in v0.8.9
+## What's new in v0.8.10
 
-- **Qwen4-35B-A3B on a Mac and the DGX Spark**: 172 tokens/s writing code on a
-  Mac Studio (M3 Ultra) with its draft head, which is on by default; 76 on a
-  DGX Spark.
-- **Long conversations stay fast**: 130 tokens/s after 34,000 tokens of context,
-  and a 1M-token conversation fits in about 10 GiB of session cache.
-- **Qwen4-35B-A3B on a 16 GB Mac**: its experts paged from the SSD, about 15
-  tokens/s, 23 with the draft head.
-- **Sampling at full speed**: replies sampled with a model's recommended
-  settings now run as fast as greedy ones.
-- **Video in**: Qwen models that see images now take video too, sent the way
-  vLLM takes it (`video_url`; mp4 needs `ffmpeg` on the machine).
+- **Qwen4-35B-A3B drafts faster**: with its draft head on, prose now writes
+  faster than without it at every context length -- 138 tokens/s on a Mac
+  Studio (M3 Ultra), and 149 after a 7,000-token prompt.
+- **Lighter million-token sessions**: past 128k tokens Qwen4's session cache
+  keeps its indexer at 8 bits, so 1M tokens take about 8 GiB.
+- **The DGX Spark starts in seconds**: after the first run, its compiled
+  kernels are kept on disk and a model warms up in about 5 seconds.
+- **Video without ffmpeg on a Mac**: mp4 and mov are decoded with macOS's own
+  frameworks, and `gbx_lm generate` takes `--video`.
 
 Earlier versions: see the [releases](https://github.com/GreenBitAI/gbx-lm/releases).
 
@@ -194,7 +192,8 @@ parameters, 3B active, a 1M-token context): text, images and video, its own
 draft head on by default, thinking off unless a request asks for it
 (`reasoning_effort`: `low`, `high`, `xhigh`). The 4-bit build is 31.5 GiB and keeps
 its trunk at 8 bits; a Mac with 16 GB runs it with its experts paged. Its
-session cache is kept at 4 bits: 1M tokens in about 10 GiB.
+session cache is kept at 4 bits, its indexer at 8 past 128k tokens: 1M tokens
+in about 8 GiB.
 
 ```bash
 gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
@@ -334,6 +333,7 @@ in the settings has to be one this server is serving.
 | `~/.libra/cache/onefile/gbx_lm` | the binary's unpacked runtime, recreated on the next start |
 | `~/.libra/cache/models` | downloaded models, unless `HF_HOME` says otherwise |
 | `~/.libra/cache/prompts` | saved prompt caches |
+| `~/.libra/cache/mlx-ptx` | compiled CUDA kernels (DGX Spark), kept so later starts skip compiling; safe to remove |
 
 To uninstall, remove the binary and the unpack directory:
 
