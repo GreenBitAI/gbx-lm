@@ -17,17 +17,16 @@ behind the APIs that existing tools already speak: OpenAI's Chat Completions
 and Responses, and Anthropic's Messages -- and, from v0.8.5, OpenAI's
 speech route for text to speech.
 
-## What's new in v0.8.10
+## What's new in v0.8.11
 
-- **Qwen4-35B-A3B drafts faster**: with its draft head on, prose now writes
-  faster than without it at every context length -- 138 tokens/s on a Mac
-  Studio (M3 Ultra), and 149 after a 7,000-token prompt.
-- **Lighter million-token sessions**: past 128k tokens Qwen4's session cache
-  keeps its indexer at 8 bits, so 1M tokens take about 8 GiB.
-- **The DGX Spark starts in seconds**: after the first run, its compiled
-  kernels are kept on disk and a model warms up in about 5 seconds.
-- **Video without ffmpeg on a Mac**: mp4 and mov are decoded with macOS's own
-  frameworks, and `gbx_lm generate` takes `--video`.
+- **DeepSeek-V4.1-Flash-1214**: DeepSeek's December update runs locally, its
+  experts kept in DeepSeek's own FP4. With its draft head it writes code at
+  50 tokens/s on a Mac Studio (M3 Ultra).
+- **DeepSeek decodes a quarter faster**: 27.7 tokens/s without the draft head,
+  up from 22, and 44 with it after a 33,000-token prompt.
+- **Prompts that quote control tokens stay text**: under 1214's encoding, a
+  user message or tool result that contains a control token's text is read as
+  text, so agent sessions that read such files keep working.
 
 Earlier versions: see the [releases](https://github.com/GreenBitAI/gbx-lm/releases).
 
@@ -158,7 +157,7 @@ Inkling-2-Mini's, on by default on an M1-M3 Max or Ultra Mac that holds the mode
 | --- | --- | --- |
 | [Qwen4-35B-A3B-4bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-4bit-paged) | on by default | 1,048,576 |
 | [Qwen4-35B-A3B-8bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-8bit-paged) | on by default | 1,048,576 |
-| [DeepSeek-V4.1-Flash-1017-4bit-paged](https://huggingface.co/GreenBitAI/DeepSeek-V4.1-Flash-1017-4bit-paged) | `GBX_DEEPSEEK_MTP=on` | 1,048,576 |
+| [DeepSeek-V4.1-Flash-1214-4bit-paged](https://huggingface.co/GreenBitAI/DeepSeek-V4.1-Flash-1214-4bit-paged) | `GBX_DEEPSEEK_MTP=on` | 1,048,576 |
 | [GLM-5.3-Flash-4bit-paged](https://huggingface.co/GreenBitAI/GLM-5.3-Flash-4bit-paged) | `GBX_GLM53_MTP=on` | 1,048,576 |
 | [Qwen3.8-Flash-Next-4bit-paged](https://huggingface.co/GreenBitAI/Qwen3.8-Flash-Next-4bit-paged) | `GBX_QWEN4_MTP=on` | 262,144 |
 | [Qwen3.6-35B-A3B-4bit-paged](https://huggingface.co/GreenBitAI/Qwen3.6-35B-A3B-4bit-paged) | `GBX_QWEN35_MTP=on` | 262,144 |
