@@ -17,16 +17,10 @@ behind the APIs that existing tools already speak: OpenAI's Chat Completions
 and Responses, and Anthropic's Messages -- and, from v0.8.5, OpenAI's
 speech route for text to speech.
 
-## What's new in v0.8.11
+## What's new in v0.8.12
 
-- **DeepSeek-V4.1-Flash-1214**: DeepSeek's December update runs locally, its
-  experts kept in DeepSeek's own FP4. With its draft head it writes code at
-  50 tokens/s on a Mac Studio (M3 Ultra).
-- **DeepSeek decodes a quarter faster**: 27.7 tokens/s without the draft head,
-  up from 22, and 44 with it after a 33,000-token prompt.
-- **Prompts that quote control tokens stay text**: under 1214's encoding, a
-  user message or tool result that contains a control token's text is read as
-  text, so agent sessions that read such files keep working.
+- **DeepSeek-V4.1 fix**: more accurate output and reliable tool calls on every
+  DeepSeek-V4.1 model. Nothing to download again.
 
 Earlier versions: see the [releases](https://github.com/GreenBitAI/gbx-lm/releases).
 
