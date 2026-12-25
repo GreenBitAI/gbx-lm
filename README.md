@@ -45,17 +45,16 @@ Earlier versions: see the [releases](https://github.com/GreenBitAI/gbx-lm/releas
 
 ## Install
 
-```bash
-# upgrading? clear the previous version's unpack directory first
-rm -rf ~/.libra/cache/onefile/gbx_lm
+The first line clears what an earlier version has unpacked. On a DGX Spark, write `gbx_lm-linux-arm64.tar.gz` in place of
+`gbx_lm-darwin-arm64.tar.gz`, all three times.
 
-# on Linux (DGX Spark), use gbx_lm-linux-arm64.tar.gz in place of gbx_lm-darwin-arm64.tar.gz
+```bash
+rm -rf ~/.libra/cache/onefile/gbx_lm
 curl -fL -o gbx_lm-darwin-arm64.tar.gz 'https://github.com/GreenBitAI/gbx-lm/releases/latest/download/gbx_lm-darwin-arm64.tar.gz' \
   && tar -xzf gbx_lm-darwin-arm64.tar.gz gbx_lm \
   && mkdir -p "$HOME/.local/bin" \
   && mv gbx_lm "$HOME/.local/bin/gbx_lm" \
   && chmod +x "$HOME/.local/bin/gbx_lm"
-
 gbx_lm -h
 ```
 
@@ -79,7 +78,7 @@ gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
 ```
 
 That serves the model on port **11688**, the default; `--port` picks another.
-The weights download on first use into `~/.libra/cache/models`. Set `HF_HOME` to
+The weights, 34 GB for this model, download on first use into `~/.libra/cache/models`. Set `HF_HOME` to
 put them elsewhere, and `HF_TOKEN` if you meet the Hub's rate limits for
 anonymous downloads.
 
@@ -100,7 +99,6 @@ machine, add `--host 127.0.0.1`.
 | `--model` | the model to serve: a Hugging Face repo id or a local path |
 | `--model_list` | several models at once, chosen per request by the `model` field |
 | `--host` / `--port` | where to listen (default `0.0.0.0:11688`) |
-| `--max_kv_size` | cap on the context kept in memory; sized from the machine's RAM if not given |
 | `--prefill_step_size` | tokens per prefill step; lower uses less memory; sized from RAM if not given |
 | `--log-level` | `TRACE` to `CRITICAL` (default `INFO`) |
 
@@ -145,7 +143,8 @@ Each has a model card with its measurements and the details that are particular
 to it. All ten carry a draft head -- in `mtp/`, or `mtp.safetensors` for
 Inkling-2-Mini. It is off unless its switch is set, except two: Qwen4-35B-A3B's,
 on by default on a Mac and the DGX Spark (`GBX_QWEN4_MTP=off` turns it off), and
-Inkling-2-Mini's, on by default on an M1-M3 Max or Ultra Mac that holds the model whole.
+Inkling-2-Mini's, on by default on an M1-M3 Ultra Mac that holds the model whole and on a
+DGX Spark (`GBX_INKLING2_MTP=off` turns it off).
 
 | model | draft head switch | context |
 | --- | --- | --- |
@@ -176,17 +175,18 @@ tie -- a smaller difference than its 4-bit session cache makes.
 **Paging.** The `-paged` builds keep their routed experts in `experts.bin`.
 Where the weights fit in memory they are loaded from it and the model runs at
 full speed; where they do not, experts stream from disk as tokens need them --
-slower, but the model runs. Reading the machine decides that, not a flag;
+slower, but the model runs (each card names the least memory its model needs).
+Reading the machine decides which of the two, not a flag;
 `GBX_PAGING=off` holds the experts resident regardless. On a DGX Spark,
 GLM-5.3-Flash and DeepSeek-V4.1-Flash page; the others run in memory.
 
 **Qwen4-35B-A3B** (v0.8.9 or later) is Qwen's mixture-of-experts model (35B
 parameters, 3B active, a 1M-token context): text, images and video, its own
 draft head on by default, thinking off unless a request asks for it
-(`reasoning_effort`: `low`, `high`, `xhigh`). The 4-bit build is 31.5 GiB and keeps
-its trunk at 8 bits; a Mac with 16 GB runs it with its experts paged. Its
-session cache is kept at 4 bits, its indexer at 8 past 128k tokens: 1M tokens
-in about 8 GiB.
+(`reasoning_effort`: `low`, `high`, `xhigh`). The 4-bit build is 34 GB (31.9 GiB) and keeps
+its trunk at 8 bits; a Mac with 16 GB, and little else running, runs it with its
+experts paged. Its session cache is kept at 4 bits, its indexer at 8 past 128k
+tokens: 1M tokens in about 8 GiB.
 
 ```bash
 gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
@@ -195,9 +195,9 @@ gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
 **Inkling-2-Mini** is Thinking Machines' looped mixture-of-experts model
 (26.4B parameters, 3.4B active): its experts as published, an 8-bit trunk added
 by GreenBit AI. It reads text and images -- the 0.6 GiB vision tower loads with
-the first image. A Mac of 64 GB or more holds it whole; smaller Macs page its
-experts, down to an 8 GB Mac in about 4 GiB. It thinks on every turn:
-`reasoning_effort` sets how much, not whether.
+the first image. A Mac of 64 GB or more holds it whole; smaller Macs, from 32 GB
+up, page its experts. It thinks on every turn: `reasoning_effort` sets how much, not
+whether.
 
 ```bash
 gbx_lm --model GreenBitAI/Inkling-2-Mini-paged
@@ -218,11 +218,11 @@ GBX_QWEN35_MTP=on GBX_QWEN35_DRAFT=dflash gbx_lm --model GreenBitAI/Qwen3.8-27B-
 [Drama-3-8bit-paged](https://huggingface.co/GreenBitAI/Drama-3-8bit-paged)
 (v0.8.5 or later) turns text into speech through `/v1/audio/speech`. Its audio
 codec is a separate package, [gbx-codecs](https://github.com/GreenBitAI/gbx-codecs),
-installed once:
+installed once. It needs Python 3.10 or later; the `python3` of Apple's developer tools is
+3.9. On a DGX Spark, write `"mlx[cuda13]" gbx-codecs` in place of `gbx-codecs`:
 
 ```bash
 python3 -m venv ~/.gbx-codecs && ~/.gbx-codecs/bin/pip install gbx-codecs
-# on Linux (DGX Spark): ~/.gbx-codecs/bin/pip install "mlx[cuda13]" gbx-codecs
 gbx_lm --model GreenBitAI/Drama-3-8bit-paged --voices_dir ~/voices
 ```
 
@@ -272,7 +272,7 @@ it and set its depth:
 | --- | --- | --- |
 | `enable_thinking` | `true` / `false` | off when not given; GLM-5.3-Flash and Inkling-2-Mini think either way, and take only their depth (`false` is Inkling-2-Mini's lowest, `none`) |
 | `thinking` | `{"type": "enabled"}` | the same switch, spelled as GLM spells it; `enable_thinking` wins if both are given |
-| `reasoning_effort` | `"low"`, `"high"`, ... | a word the model's chat template rejects is refused with a 400 naming the ones it takes; a template with no depth setting ignores the field. DeepSeek-V4.1 also takes an integer from 1 to 100, Inkling-2-Mini a number from 0 to 0.99 |
+| `reasoning_effort` | `"low"`, `"high"`, ... | a word the model's chat template rejects is refused with a 400 naming the ones it takes; a template with no depth setting ignores the field. DeepSeek-V4.1 also takes an integer from 1 to 100, Inkling-2-Mini a number from 0 to 0.99 in quotes (`"0.5"`) |
 
 The reasoning comes back in `reasoning_content`, apart from the answer.
 
@@ -315,8 +315,9 @@ model_context_window = 262144
 }
 ```
 
-Both clients ask for a small model for their own background work, so every name
-in the settings has to be one this server is serving.
+Start them with `codex -p gbx` and `claude --settings ~/.claude/gbx.settings.json`. Both
+ask for a small model for their own background work, so every name in the settings has to
+be one this server is serving.
 
 ## Where things are kept
 
