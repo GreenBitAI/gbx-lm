@@ -9,8 +9,8 @@
 > rather than installing from this source.
 
 gbx-lm is a local inference server for Apple Silicon Macs and, from v0.8.1,
-the NVIDIA DGX Spark. It runs GreenBitAI's models -- including builds that page
-their experts from disk and ship their own draft heads for speculative
+the NVIDIA DGX Spark. It runs GreenBitAI's models -- including builds that run in
+less memory than the model needs and ship their own draft heads for speculative
 decoding -- as well as MLX models
 from [mlx-community](https://huggingface.co/mlx-community), and serves them
 behind the APIs that existing tools already speak: OpenAI's Chat Completions
@@ -20,8 +20,7 @@ speech route for text to speech.
 ## What's new in v0.8.13
 
 - **NemoChonk-Nano-95B, Mistral's new model**: 95 billion parameters in 44 GB of
-  memory, the experts read from the SSD as they are needed, at 120 tokens/s on a
-  Mac Studio (M3 Ultra).
+  memory, at 120 tokens/s on a Mac Studio (M3 Ultra).
 - **Qwen4-35B-A3B rewrites your files at almost 900 tokens/s** on an M3 Ultra: what a
   reply repeats of the conversation is copied and checked, not written again.
 - **Qwen3.8-Flash-Next writes 62 tokens/s in 28 GB of memory**, its share of a 48 GB Mac
@@ -152,8 +151,7 @@ Each has a model card with its measurements and the details that are particular
 to it. All twelve carry a draft head -- in `mtp/`, or `mtp.safetensors` for
 Inkling-2-Mini and NemoChonk. It proposes the next tokens and the model checks them. The
 table says where it is on by itself and which switch turns it on elsewhere; the same switch
-with `off` turns it off. Where a Mac reads the experts from its SSD, the head takes its
-memory from them: that pays from 64 GB up. On 48 GB `GBX_QWEN4_MTP=on` still pays for
+with `off` turns it off. On a Mac that cannot hold the whole model it pays from 64 GB up. On 48 GB `GBX_QWEN4_MTP=on` still pays for
 long answers (74 tokens/s instead of 62). Where Flash-Next is held whole (a DGX Spark, a Mac of 128 GB or more),
 `GBX_QWEN4_MTP=auto` turns its head on.
 
@@ -185,12 +183,11 @@ checks several proposed tokens in one pass, which rounds slightly differently
 from checking them one by one, so a long reply can take another word at a near
 tie -- a smaller difference than its 4-bit session cache makes.
 
-**Paging.** The `-paged` builds keep their routed experts in `experts.bin`.
-Where the weights fit in memory they are loaded from it and the model runs at
-full speed; where they do not, experts stream from disk as tokens need them --
-slower, but the model runs (each card names the least memory its model needs).
-Reading the machine decides which of the two, not a flag;
-`GBX_PAGING=off` holds the experts resident regardless, and
+**Paging.** The `-paged` builds also run on machines with less memory than the model
+needs. Where the weights fit in memory the model runs at full speed; where they do not,
+it runs in the memory there is -- slower, but it runs (each card names the least memory
+its model needs). Reading the machine decides which of the two, not a flag;
+`GBX_PAGING=off` holds the whole model in memory regardless, and
 `GBX_PAGING_BUDGET=36` plans a model into 36 GB; the rest of the program and a long
 conversation come on top, 4 to 6 GB with Flash-Next. Of several in one server
 (`--model_list`) one can be named: `GBX_PAGING_BUDGET=Qwen3.8-Flash-Next-4bit-paged=36`.
@@ -206,16 +203,14 @@ What that comes to for two large models on a smaller Mac, in tokens per second:
 | **64 GB** | **92** | **120** |
 
 Measured on a Mac Studio with the memory, the plan and the defaults of such a Mac: the
-median of nine short questions, thinking off or low. The chip and the SSD are the Studio's,
-an M3 Ultra with 819 GB/s of memory bandwidth and 6.7 GB/s from the SSD. A Mac of that size
-has less of the first, a Max chip half to three quarters of it and a Pro a fifth to a third,
-and is slower for it. A prompt of 8,000 tokens is read at 1,010 and 1,770 tokens per second on
+median of nine short questions, thinking off or low. The Studio has an M3 Ultra with
+819 GB/s of memory bandwidth. A Mac of that size has less, a Max chip half to three quarters
+of it and a Pro a fifth to a third, and is slower for it. A prompt of 8,000 tokens is read at 1,010 and 1,770 tokens per second on
 64 GB, at 840 and 1,450 on 36.
 
-While it writes, Flash-Next prefers an expert that it holds to one that it would have to read, where
-the two are nearly as good. Of 106 long calculations it gets 105 or 106 right that way on each of
-these Macs, and 106 with the model held whole.
-`GBX_PAGING_SOFT=off` turns that off, at a third of the speed. NemoChonk's paging is exact.
+On these Macs Flash-Next's answers differ slightly from those of the model held whole: of 106 long
+calculations it gets 105 or 106 right on each of them, and 106 held whole.
+`GBX_PAGING_SOFT=off` gives exactly the same model, at a third of the speed. NemoChonk's answers are the same everywhere.
 
 **Qwen4-35B-A3B** (v0.8.9 or later) is Qwen's mixture-of-experts model (35B
 parameters, 3B active, a 1M-token context): text, images and video, its own
@@ -233,7 +228,7 @@ gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
 (95B parameters, 7B active, a 1M-token context): text, images and tool calls, its own
 draft head on by default from 64 GB of memory up. Its experts are Mistral's own 4-bit weights, not quantized
 again, and its trunk is at 8 bits. A machine with 96 GB or more, a DGX Spark among them,
-holds it whole; a smaller Mac reads the experts from its SSD, and 64 GB is what this
+holds it whole; a smaller Mac runs it in the memory it has, and 64 GB is what this
 build was made for. It thinks before every answer: `reasoning_effort` (`low`, `high`,
 `max`) sets how much, not whether. The weights stay under Mistral's licence, which asks
 whoever offers the model as a service to have one of their own.
