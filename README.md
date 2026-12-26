@@ -17,10 +17,18 @@ behind the APIs that existing tools already speak: OpenAI's Chat Completions
 and Responses, and Anthropic's Messages -- and, from v0.8.5, OpenAI's
 speech route for text to speech.
 
-## What's new in v0.8.12
+## What's new in v0.8.13
 
-- **DeepSeek-V4.1 fix**: more accurate output and reliable tool calls on every
-  DeepSeek-V4.1 model. Nothing to download again.
+- **NemoChonk-Nano-95B, Mistral's new model**: 95 billion parameters in 44 GB of
+  memory, the experts read from the SSD as they are needed, at 120 tokens/s on a
+  Mac Studio (M3 Ultra).
+- **Qwen4-35B-A3B rewrites your files at almost 900 tokens/s** on an M3 Ultra: what a
+  reply repeats of the conversation is copied and checked, not written again.
+- **Qwen3.8-Flash-Next writes 62 tokens/s in 28 GB of memory**, its share of a 48 GB Mac
+  (measured on an M3 Ultra).
+- **Conversations are recognised automatically**: there is no key to send, and only what
+  is new is read. 125,000 tokens into a conversation with DeepSeek-V4.1, an agent's next
+  answer begins within 2.5 s (M3 Ultra).
 
 Earlier versions: see the [releases](https://github.com/GreenBitAI/gbx-lm/releases).
 
@@ -106,10 +114,11 @@ machine, add `--host 127.0.0.1`.
 
 A model of a few hundred GB, such as DeepSeek-V4.1 on a 512 GB Mac, needs macOS
 to keep its memory wired, or decode can drop below 1 tok/s with the GPU idle.
-From v0.8.7 the server sets MLX's wired limit itself, to macOS's recommended
-working set (464 GiB on a 512 GB Mac). To keep more than that -- and on v0.8.6
-and earlier, which do not ask for it -- raise the system's limits before starting
-the server (values for 512 GB; they last until a reboot):
+The server sets MLX's wired limit itself, to macOS's recommended working set
+(464 GiB on a 512 GB Mac), and keeps the memory wired for three minutes after a
+request (`GBX_KEEP_WIRED=off` turns that off). To keep more than that, raise the
+system's limits before starting the server (values for 512 GB; they last until a
+reboot):
 
 ```bash
 sudo sysctl iogpu.wired_limit_mb=499712 iogpu.wired_lwm_mb=393216 iogpu.disable_wired_collector=1
@@ -129,7 +138,7 @@ gbx_lm chat --model GreenBitAI/Qwen4-35B-A3B-4bit-paged --max-tokens 2048
 ```
 
 Keep `--max-tokens` generous: the default is 100 for `generate` and 256 for
-`chat`, and these models reason before they answer, which counts against it.
+`chat`, and `generate` lets a model reason before it answers, which counts against it.
 `gbx_lm generate -h` and `gbx_lm chat -h` list the other options, and each model's
 draft-head switch below works here as it does for the server. Anything else on
 the command line starts the server; an older binary takes `generate` for a
@@ -140,24 +149,28 @@ server option and stops, so upgrade first.
 ### GreenBitAI builds
 
 Each has a model card with its measurements and the details that are particular
-to it. All ten carry a draft head -- in `mtp/`, or `mtp.safetensors` for
-Inkling-2-Mini. It is off unless its switch is set, except two: Qwen4-35B-A3B's,
-on by default on a Mac and the DGX Spark (`GBX_QWEN4_MTP=off` turns it off), and
-Inkling-2-Mini's, on by default on an M1-M3 Ultra Mac that holds the model whole and on a
-DGX Spark (`GBX_INKLING2_MTP=off` turns it off).
+to it. All twelve carry a draft head -- in `mtp/`, or `mtp.safetensors` for
+Inkling-2-Mini and NemoChonk. It proposes the next tokens and the model checks them. The
+table says where it is on by itself and which switch turns it on elsewhere; the same switch
+with `off` turns it off. Where a Mac reads the experts from its SSD, the head takes its
+memory from them: that pays from 64 GB up. On 48 GB `GBX_QWEN4_MTP=on` still pays for
+long answers (74 tokens/s instead of 62). Where Flash-Next is held whole (a DGX Spark, a Mac of 128 GB or more),
+`GBX_QWEN4_MTP=auto` turns its head on.
 
 | model | draft head switch | context |
 | --- | --- | --- |
-| [Qwen4-35B-A3B-4bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-4bit-paged) | on by default | 1,048,576 |
-| [Qwen4-35B-A3B-8bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-8bit-paged) | on by default | 1,048,576 |
+| [Qwen4-35B-A3B-4bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-4bit-paged) | on by default, `GBX_QWEN4_MTP=off` turns it off | 1,048,576 |
+| [Qwen4-35B-A3B-8bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-8bit-paged) | on by default, `GBX_QWEN4_MTP=off` turns it off | 1,048,576 |
+| [NemoChonk-Nano-95B-A7B-Preview-4bit-paged](https://huggingface.co/GreenBitAI/NemoChonk-Nano-95B-A7B-Preview-4bit-paged) | on by default from 64 GB of memory up, else `GBX_ML5_MTP=on` | 1,048,576 |
 | [DeepSeek-V4.1-Flash-1214-4bit-paged](https://huggingface.co/GreenBitAI/DeepSeek-V4.1-Flash-1214-4bit-paged) | `GBX_DEEPSEEK_MTP=on` | 1,048,576 |
 | [GLM-5.3-Flash-4bit-paged](https://huggingface.co/GreenBitAI/GLM-5.3-Flash-4bit-paged) | `GBX_GLM53_MTP=on` | 1,048,576 |
-| [Qwen3.8-Flash-Next-4bit-paged](https://huggingface.co/GreenBitAI/Qwen3.8-Flash-Next-4bit-paged) | `GBX_QWEN4_MTP=on` | 262,144 |
+| [Qwen3.8-Flash-Next-4bit-paged](https://huggingface.co/GreenBitAI/Qwen3.8-Flash-Next-4bit-paged) | on by default on a Mac of 64 or 96 GB, else `GBX_QWEN4_MTP=on` | 262,144 |
 | [Qwen3.6-35B-A3B-4bit-paged](https://huggingface.co/GreenBitAI/Qwen3.6-35B-A3B-4bit-paged) | `GBX_QWEN35_MTP=on` | 262,144 |
 | [Qwen3.6-35B-A3B-8bit-paged](https://huggingface.co/GreenBitAI/Qwen3.6-35B-A3B-8bit-paged) | `GBX_QWEN35_MTP=on` | 262,144 |
 | [Qwen3.8-27B-4bit](https://huggingface.co/GreenBitAI/Qwen3.8-27B-4bit) | `GBX_QWEN35_MTP=on` | 262,144 |
+| [Ternary-Bonsai-2.5-27B-gbx](https://huggingface.co/GreenBitAI/Ternary-Bonsai-2.5-27B-gbx) | `GBX_QWEN35_MTP=on` | 262,144 |
 | [Ternary-Bonsai-2-27B-gbx](https://huggingface.co/GreenBitAI/Ternary-Bonsai-2-27B-gbx) | `GBX_QWEN35_MTP=on` | 262,144 |
-| [Inkling-2-Mini-paged](https://huggingface.co/GreenBitAI/Inkling-2-Mini-paged) | `GBX_INKLING2_MTP=on` | 1,048,576 |
+| [Inkling-2-Mini-paged](https://huggingface.co/GreenBitAI/Inkling-2-Mini-paged) | on by default on an Ultra Mac that holds it whole and on a DGX Spark, else `GBX_INKLING2_MTP=on` | 1,048,576 |
 
 They are collected at
 [GreenBitAI for Apple Silicon and DGX Spark](https://huggingface.co/collections/GreenBitAI/greenbitai-for-apple-silicon-and-dgx-spark).
@@ -177,27 +190,64 @@ Where the weights fit in memory they are loaded from it and the model runs at
 full speed; where they do not, experts stream from disk as tokens need them --
 slower, but the model runs (each card names the least memory its model needs).
 Reading the machine decides which of the two, not a flag;
-`GBX_PAGING=off` holds the experts resident regardless. On a DGX Spark,
-GLM-5.3-Flash and DeepSeek-V4.1-Flash page; the others run in memory.
+`GBX_PAGING=off` holds the experts resident regardless, and
+`GBX_PAGING_BUDGET=36` plans a model into 36 GB; the rest of the program and a long
+conversation come on top, 4 to 6 GB with Flash-Next. Of several in one server
+(`--model_list`) one can be named: `GBX_PAGING_BUDGET=Qwen3.8-Flash-Next-4bit-paged=36`.
+On a DGX Spark, GLM-5.3-Flash and DeepSeek-V4.1-Flash page; the others run in memory.
+
+What that comes to for two large models on a smaller Mac, in tokens per second:
+
+| a Mac of | Qwen3.8-Flash-Next | NemoChonk-Nano-95B |
+| --- | --- | --- |
+| 32 GB | 38 | 20 |
+| 36 GB | 48 | 33 |
+| 48 GB | 62 | 62 |
+| **64 GB** | **92** | **120** |
+
+Measured on a Mac Studio with the memory, the plan and the defaults of such a Mac: the
+median of nine short questions, thinking off or low. The chip and the SSD are the Studio's,
+an M3 Ultra with 819 GB/s of memory bandwidth and 6.7 GB/s from the SSD. A Mac of that size
+has less of the first, a Max chip half to three quarters of it and a Pro a fifth to a third,
+and is slower for it. A prompt of 8,000 tokens is read at 1,010 and 1,770 tokens per second on
+64 GB, at 840 and 1,450 on 36.
+
+While it writes, Flash-Next prefers an expert that it holds to one that it would have to read, where
+the two are nearly as good. Of 106 long calculations it gets 105 or 106 right that way on each of
+these Macs, and 106 with the model held whole.
+`GBX_PAGING_SOFT=off` turns that off, at a third of the speed. NemoChonk's paging is exact.
 
 **Qwen4-35B-A3B** (v0.8.9 or later) is Qwen's mixture-of-experts model (35B
 parameters, 3B active, a 1M-token context): text, images and video, its own
 draft head on by default, thinking off unless a request asks for it
 (`reasoning_effort`: `low`, `high`, `xhigh`). The 4-bit build is 34 GB (31.9 GiB) and keeps
-its trunk at 8 bits; a Mac with 16 GB, and little else running, runs it with its
-experts paged. Its session cache is kept at 4 bits, its indexer at 8 past 128k
-tokens: 1M tokens in about 8 GiB.
+its trunk at 8 bits; a Mac with 16 GB runs it with its experts paged. A
+conversation with a `prompt_cache_key` and a system message is kept at 4 bits: 1M tokens
+in about 8 GiB, in 16 bits three times that.
 
 ```bash
 gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
 ```
 
+**NemoChonk-Nano-95B-A7B** (v0.8.13 or later) is Mistral's mixture-of-experts model
+(95B parameters, 7B active, a 1M-token context): text, images and tool calls, its own
+draft head on by default from 64 GB of memory up. Its experts are Mistral's own 4-bit weights, not quantized
+again, and its trunk is at 8 bits. A machine with 96 GB or more, a DGX Spark among them,
+holds it whole; a smaller Mac reads the experts from its SSD, and 64 GB is what this
+build was made for. It thinks before every answer: `reasoning_effort` (`low`, `high`,
+`max`) sets how much, not whether. The weights stay under Mistral's licence, which asks
+whoever offers the model as a service to have one of their own.
+
+```bash
+gbx_lm --model GreenBitAI/NemoChonk-Nano-95B-A7B-Preview-4bit-paged
+```
+
 **Inkling-2-Mini** is Thinking Machines' looped mixture-of-experts model
 (26.4B parameters, 3.4B active): its experts as published, an 8-bit trunk added
 by GreenBit AI. It reads text and images -- the 0.6 GiB vision tower loads with
-the first image. A Mac of 64 GB or more holds it whole; smaller Macs, from 32 GB
-up, page its experts. It thinks on every turn: `reasoning_effort` sets how much, not
-whether.
+the first image. A Mac of 64 GB or more holds it whole; smaller Macs, from 16 GB
+up, page its experts. It thinks on every turn: `reasoning_effort` sets how much,
+not whether.
 
 ```bash
 gbx_lm --model GreenBitAI/Inkling-2-Mini-paged
@@ -211,6 +261,16 @@ default. Text only; a request with images is served without drafting.
 
 ```bash
 GBX_QWEN35_MTP=on GBX_QWEN35_DRAFT=dflash gbx_lm --model GreenBitAI/Qwen3.8-27B-4bit
+```
+
+**DFlash 2 for Qwen4-35B-A3B** (v0.8.13 or later). Both repositories carry Inco AI's draft for that model
+in `dflash/` as well (405 MB, read only when asked for). It proposes up to seven tokens
+in one pass and narrows down where they do not hold: faster than the model's own head on
+code (281 tokens/s instead of 199 from the 4-bit build, M3 Ultra), about level on chat,
+slower on prose, so here too it is a choice and not the default.
+
+```bash
+GBX_QWEN4_DRAFT=dflash gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
 ```
 
 ### Speech
@@ -263,6 +323,21 @@ One port for all of them:
 | `/v1/messages` | **Claude Code** |
 | `/v1/audio/speech` | text to speech (`wav` or `pcm`), with a speech model |
 
+### Images and video
+
+Models that see images take them as OpenAI `image_url` parts with the picture
+inline, as a base64 `data:` URL; a web address is refused. The Qwen and Bonsai models take
+video as well, the way vLLM takes it: a `video_url` part, or Qwen's own `video` part (a
+URL, or a list of frames with their `fps`). A video's `data:` URL works out of the box;
+video files on the server and web addresses of videos are allowed with
+`GBX_ALLOWED_LOCAL_MEDIA_PATH` (one directory) and
+`GBX_ALLOWED_MEDIA_DOMAINS` (comma-separated hosts). GIF, WebP and APNG are read
+directly; mp4 and other files go through `ffmpeg` when it is on the PATH (gbx-lm
+calls it, it does not ship it), and on a Mac without it, mp4 and mov through
+macOS's own frameworks. A clip is sampled at 2 frames a second, at most 32
+frames, and decoded once a session. From the command line, `gbx_lm generate`
+takes `--images` and `--video` (with `--video-fps`).
+
 ### Thinking
 
 For models that think before they answer, a Chat Completions request can switch
@@ -270,9 +345,9 @@ it and set its depth:
 
 | field | example | notes |
 | --- | --- | --- |
-| `enable_thinking` | `true` / `false` | off when not given; GLM-5.3-Flash and Inkling-2-Mini think either way, and take only their depth (`false` is Inkling-2-Mini's lowest, `none`) |
+| `enable_thinking` | `true` / `false` | off when not given; GLM-5.3-Flash thinks either way, and takes only its depth; Inkling-2-Mini and NemoChonk think either way too, `false` gives them their lowest depth, `none` and `low` |
 | `thinking` | `{"type": "enabled"}` | the same switch, spelled as GLM spells it; `enable_thinking` wins if both are given |
-| `reasoning_effort` | `"low"`, `"high"`, ... | a word the model's chat template rejects is refused with a 400 naming the ones it takes; a template with no depth setting ignores the field. DeepSeek-V4.1 also takes an integer from 1 to 100, Inkling-2-Mini a number from 0 to 0.99 in quotes (`"0.5"`) |
+| `reasoning_effort` | `"low"`, `"high"`, ... | a word the model's chat template rejects is refused with a 400 naming the ones it takes, except `"off"` (or `"none"`), which is `enable_thinking: false` on a model without that word; a template with no depth setting ignores the field. DeepSeek-V4.1 also takes an integer from 1 to 100, Inkling-2-Mini a number from 0 to 0.99 in quotes (`"0.5"`). Alone it switches thinking on for Qwen4-35B-A3B only: other models that have a switch need `enable_thinking: true` beside it |
 
 The reasoning comes back in `reasoning_content`, apart from the answer.
 
@@ -280,6 +355,21 @@ The reasoning comes back in `reasoning_content`, apart from the answer.
 request from the server side: a bare value (`GBX_REASONING_EFFORT=low`) is a
 default the request can override, and a `force:` prefix
 (`GBX_REASONING_EFFORT=force:low`) overrides the request.
+
+### Conversations
+
+A conversation is read once. The server recognises the one a request goes on with by
+its prompt and reads only what is new. That needs no field, on any of the three APIs.
+
+- Send each reply back as it came. One that was changed is read again, with what
+  follows it. Reasoning does not have to come back.
+- `prompt_cache_key` gives a conversation a session of its own, which only requests with
+  that key use. If several customers share a server, give each a key: without one, a
+  fast first token can tell a client that somebody sent the same beginning before.
+- `usage.prompt_tokens_details.cached_tokens` is the number of prompt tokens that were
+  not read again, exactly.
+- 16 sessions stay, then the one used longest ago goes. `--no-auto-session` serves
+  requests without a key without a cache.
 
 ### Codex
 
@@ -328,6 +418,7 @@ be one this server is serving.
 | `~/.libra/cache/models` | downloaded models, unless `HF_HOME` says otherwise |
 | `~/.libra/cache/prompts` | saved prompt caches |
 | `~/.libra/cache/mlx-ptx` | compiled CUDA kernels (DGX Spark), kept so later starts skip compiling; safe to remove |
+| `~/.libra/logs/gbx_lm.log` | the log, a new file every day, kept for 30 days |
 
 To uninstall, remove the binary and the unpack directory:
 
@@ -336,4 +427,4 @@ rm -f ~/.local/bin/gbx_lm
 rm -rf ~/.libra/cache/onefile/gbx_lm
 ```
 
-Models and prompt caches stay until you remove them as well.
+Models, prompt caches and logs stay until you remove them as well.
