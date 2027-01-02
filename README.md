@@ -17,19 +17,16 @@ behind the APIs that existing tools already speak: OpenAI's Chat Completions
 and Responses, and Anthropic's Messages -- and, from v0.8.5, OpenAI's
 speech route for text to speech.
 
-## What's new in v0.8.14
+## What's new in v0.8.15
 
-- **Muse Glimmer 1.5 30B**: Meta's new model, with pictures, video and tool calls, writes 107
-  tokens/s on an M3 Ultra.
-- **35B models on small Macs**: Qwen4-35B-A3B writes 43 tokens/s in the memory of a 16 GB
-  Mac and 77 in that of 24 GB (measured on an M3 Ultra); it and Qwen3.6-35B-A3B open on
-  8 GB as well.
-- **Your files come back fast**: Qwen3.6-35B-A3B hands you a whole file with your change in
-  it at 890 tokens/s, Qwen3.8-27B at 280 (M3 Ultra).
-- **JSON and tool calls to rely on**: ask for a schema or for a certain tool, and the reply
-  fits it, on all three APIs.
-- **Your other programs come first**: on a Mac a model takes the memory that is free, and
-  gives some of it back when they need it.
+- **Qwen3.6-35B-A3B writes 279 tokens/s** on an M3 Ultra, averaged over chat, prose, code, JSON
+  and tool calls in three languages, and 237 behind a document of 16,000 tokens.
+- **Qwen4-35B-A3B writes 219 tokens/s**: on an M3 Ultra, and on a DGX Spark, it drafts with
+  DFlash 2 without being asked.
+- **Ask on about a picture, and the answer begins at once**: Qwen3.5-4B's first word after
+  0.06 s on an M2 Ultra, with a Retina screenshot in the conversation.
+- **The DGX Spark starts, reads and writes faster**, whichever model it serves: Qwen3.6-35B-A3B
+  reads a prompt of 8,000 tokens at 8,820 tokens/s and writes 172, Qwen3.8-Flash-Next 3,606 and 64.
 
 Earlier versions: see the [releases](https://github.com/GreenBitAI/gbx-lm/releases).
 
@@ -89,7 +86,9 @@ gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
 That serves the model on port **11688**, the default; `--port` picks another.
 The weights, 34 GB for this model, download on first use into `~/.libra/cache/models`. Set `HF_HOME` to
 put them elsewhere, and `HF_TOKEN` if you meet the Hub's rate limits for
-anonymous downloads.
+anonymous downloads. Where a model's repository has got a draft since you downloaded the model
+(64 MB for Qwen3.5-4B, 405 MB for Qwen4-35B-A3B), the server fetches it in the background and
+uses it from the next start on; `GBX_LATE_DRAFTS=off` leaves it where it is.
 
 ```bash
 curl http://127.0.0.1:11688/v1/chat/completions \
@@ -147,11 +146,12 @@ server option and stops, so upgrade first.
 
 ## Models
 
-### GreenBitAI builds
+### Supported models
 
 Each has a model card with its measurements and the details that are particular
-to it. All twelve carry a draft head -- in `mtp/`, or `mtp.safetensors` for
-Inkling-2-Mini and NemoChonk. It proposes the next tokens and the model checks them. The
+to it. Muse Glimmer is Meta's own release; the others are GreenBit AI's builds. All of them
+come with a draft: a head in `mtp/`, or `mtp.safetensors` for Inkling-2-Mini and NemoChonk,
+and a small model of Meta's for Muse Glimmer. It proposes the next tokens and the model checks them. The
 table says where it is on by itself and which switch turns it on elsewhere; the same switch
 with `off` turns it off. On a Mac that cannot hold the whole of Flash-Next it pays from 64 GB
 up; on 48 GB `GBX_QWEN4_MTP=on` still pays for long answers (87 tokens/s instead of 69).
@@ -160,6 +160,7 @@ up; on 48 GB `GBX_QWEN4_MTP=on` still pays for long answers (87 tokens/s instead
 | --- | --- | --- |
 | [Qwen4-35B-A3B-4bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-4bit-paged) | on by default, `GBX_QWEN4_MTP=off` turns it off | 1,048,576 |
 | [Qwen4-35B-A3B-8bit-paged](https://huggingface.co/GreenBitAI/Qwen4-35B-A3B-8bit-paged) | on by default, `GBX_QWEN4_MTP=off` turns it off | 1,048,576 |
+| [Muse-Glimmer-1.5-30B-INT4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-INT4) | on by default where there is room for it, `GBX_MUSE_DRAFT=off` turns it off | 1,048,576 |
 | [NemoChonk-Nano-95B-A7B-Preview-4bit-paged](https://huggingface.co/GreenBitAI/NemoChonk-Nano-95B-A7B-Preview-4bit-paged) | on by default from 64 GB of memory up, else `GBX_ML5_MTP=on` | 1,048,576 |
 | [DeepSeek-V4.1-Flash-1214-4bit-paged](https://huggingface.co/GreenBitAI/DeepSeek-V4.1-Flash-1214-4bit-paged) | `GBX_DEEPSEEK_MTP=on` | 1,048,576 |
 | [GLM-5.3-Flash-4bit-paged](https://huggingface.co/GreenBitAI/GLM-5.3-Flash-4bit-paged) | `GBX_GLM53_MTP=on` | 1,048,576 |
@@ -171,7 +172,7 @@ up; on 48 GB `GBX_QWEN4_MTP=on` still pays for long answers (87 tokens/s instead
 | [Ternary-Bonsai-2-27B-gbx](https://huggingface.co/GreenBitAI/Ternary-Bonsai-2-27B-gbx) | on by default where there is room for it, else `GBX_QWEN35_MTP=on` | 262,144 |
 | [Inkling-2-Mini-paged](https://huggingface.co/GreenBitAI/Inkling-2-Mini-paged) | on by default on an Ultra Mac that holds it whole and on a DGX Spark, else `GBX_INKLING2_MTP=on` | 1,048,576 |
 
-They are collected at
+GreenBit AI's are collected at
 [GreenBitAI for Apple Silicon and DGX Spark](https://huggingface.co/collections/GreenBitAI/greenbitai-for-apple-silicon-and-dgx-spark).
 
 ```bash
@@ -270,21 +271,20 @@ sets how much, not whether.
 gbx_lm --model GreenBitAI/Inkling-2-Mini-paged
 ```
 
-**DFlash 2 for Qwen3.8-27B** (v0.8.3 or later). The 27B repository also carries
-Inco AI's DFlash 2 draft in `dflash/` (1.3 GB, read only when asked for). It
-proposes seven tokens in one pass of a small model: faster than the model's own
-head on code and maths, slower on prose and chat, so it is a choice and not the
-default. Text only; a request with images is served without drafting.
+**DFlash 2 for Qwen3.8-27B.** The 27B repository also carries Inco AI's DFlash 2 draft in
+`dflash/` (1.3 GB). It is faster than the model's own head on code, maths, tool calls and long
+contexts, and slower on Chinese prose. On a DGX Spark it drafts by default
+(`GBX_QWEN35_DRAFT=mtp` takes the head); on a Mac it is a choice, and read only when asked for:
 
 ```bash
 GBX_QWEN35_DRAFT=dflash gbx_lm --model GreenBitAI/Qwen3.8-27B-4bit
 ```
 
-**DFlash 2 for Qwen4-35B-A3B** (v0.8.13 or later). Both repositories carry Inco AI's draft for that model
-in `dflash/` as well (405 MB, read only when asked for). It proposes up to seven tokens
-in one pass and narrows down where they do not hold: faster than the model's own head on
-code (281 tokens/s instead of 199 from the 4-bit build, M3 Ultra), about level on chat,
-slower on prose, so here too it is a choice and not the default.
+**DFlash 2 for Qwen4-35B-A3B.** Both repositories carry Inco AI's draft for that model in
+`dflash/` as well (405 MB). On code, tool calls, sums and answers about pictures it is clearly
+faster than the model's own head, on Chinese and German prose somewhat slower. On a Mac with an
+M3 Ultra and on a DGX Spark it drafts by default (`GBX_QWEN4_DRAFT=mtp` takes the head);
+elsewhere it is a choice, and read only when asked for:
 
 ```bash
 GBX_QWEN4_DRAFT=dflash gbx_lm --model GreenBitAI/Qwen4-35B-A3B-4bit-paged
